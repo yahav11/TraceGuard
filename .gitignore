@@ -1,0 +1,6 @@
+*.log
+!test_access.log
+__pycache__/
+.idea/
+.venv/
+.env
