@@ -4,3 +4,14 @@ __pycache__/
 .idea/
 .venv/
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite
+*.sqlite3
+*.db
+.vscode/
+*.vdi
+*.vmdk
+*.ova
