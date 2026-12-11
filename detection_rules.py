@@ -67,3 +67,11 @@ def detect_xss(decoded: str) -> bool:
 
     return False
 
+def detect_path_traversal(decoded):
+    patterns = ["../", "..;", "..\\"]
+
+    for pattern in patterns:
+        if pattern in decoded:
+            return True
+
+    return False

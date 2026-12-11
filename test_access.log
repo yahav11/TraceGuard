@@ -2,3 +2,7 @@
 127.0.0.1 - - [26/Nov/2026:20:00:02 +0200] "GET /test?file=../demo.txt HTTP/1.1" 404 488
 127.0.0.1 - - [26/Nov/2026:20:00:03 +0200] "GET /test?file=..;/demo.txt HTTP/1.1" 404 488
 127.0.0.1 - - [26/Nov/2026:20:00:04 +0200] "GET /about.html HTTP/1.1" 200 512
+127.0.0.1 - - [26/Nov/2026:20:00:05 +0200] "GET /search?id=select%20*%20from HTTP/1.1" 200 512
+127.0.0.1 - - [26/Nov/2026:20:00:06 +0200] "GET /welcome?name=%3Cscript%3E HTTP/1.1" 200 512
+127.0.0.1 - - [26/Nov/2026:20:00:07 +0200] "GET /welcome?name=David HTTP/1.1" 200 512
+127.0.0.1 - - [26/Nov/2026:20:00:08 +0200] "GET /search?q=select%20*%20from%20%3Cscript%3E HTTP/1.1" 200 512

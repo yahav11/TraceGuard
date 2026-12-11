@@ -15,3 +15,5 @@ __pycache__/
 *.vdi
 *.vmdk
 *.ova
+*.jsonl
+!test_requests.jsonl

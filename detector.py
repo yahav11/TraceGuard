@@ -1,48 +1,31 @@
 import time
-from urllib.parse import unquote
+from parser import (
+    parse_log,
+    parse_json_log,
+    extract_request_values
+)
+from detection_rules import (
+    detect_path_traversal,
+    detect_sql_injection,
+    detect_xss
+)
 
 test_mode = True
 
 if test_mode:
-    log_path = "test_access.log"
+    log_path = "test_requests.jsonl"
 else:
     log_path = "/var/log/apache2/access.log"
 
-#Parsing
-def parse_log(line):
-    parts = line.split('"')
-
-    if len(parts) < 2:
-        return None
-
-    request = parts[1]
-    request_parts = request.split()
-
-    if len(request_parts) < 2:
-        return None
-
-    path = request_parts[1]
-    decoded = unquote(path)
-
-    return decoded
-
-#Path Traversal Detection
-def detect_path_traversal(decoded):
-    patterns = ["../", "..;", "..\\"]
-
-    for pattern in patterns:
-        if pattern in decoded:
-            return True
-
-    return False
 
 def save_alert(line):
-    with open("alerts.log", "a") as alert_file:
+    with open("alerts.log", "a", encoding="utf-8") as alert_file:
         alert_file.write(line)
 
-#Monitoring
+
+# Monitoring
 def monitor_logs(log_path, test_mode):
-    with open(log_path, "r") as log:
+    with open(log_path, "r", encoding="utf-8") as log:
 
         if test_mode:
             log.seek(0, 0)
@@ -61,18 +44,47 @@ def monitor_logs(log_path, test_mode):
                 time.sleep(0.5)
                 continue
 
-            decoded = parse_log(line)
+            # JSON log parsing
+            if log_path.endswith(".jsonl"):
+                event = parse_json_log(line)
 
-            if decoded is None:
-                continue
+                if event is None:
+                    continue
 
-            if detect_path_traversal(decoded):
-                print("ALERT:Possible Path Traversal")
+                values = extract_request_values(event)
+
+            # Apache log parsing
+            else:
+                decoded = parse_log(line)
+
+                if decoded is None:
+                    continue
+
+                values = [decoded]
+
+            # Attack detection
+            attacks = []
+
+            if any(detect_path_traversal(v) for v in values):
+                attacks.append("Path Traversal")
+
+            if any(detect_sql_injection(v) for v in values):
+                attacks.append("SQL Injection")
+
+            if any(detect_xss(v) for v in values):
+                attacks.append("XSS")
+
+            # Alert handling
+            if attacks:
+                for attack in attacks:
+                    print("ALERT: Possible", attack)
+
                 print(line)
                 save_alert(line)
+
             else:
                 print("Normal request:", line)
 
 
-
-monitor_logs(log_path, test_mode)
+if __name__ == "__main__":
+    monitor_logs(log_path, test_mode)
