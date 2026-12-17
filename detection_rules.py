@@ -75,3 +75,21 @@ def detect_path_traversal(decoded):
             return True
 
     return False
+
+def detect_command_injection(decoded: str) -> bool:
+    """
+    Detect suspicious operating system command patterns.
+    """
+    if not decoded:
+        return False
+
+    patterns = [
+        r"(?:;|&&|\|\|)\s*(?:whoami|id|ls|pwd)\b",
+        r"\$\(",
+        r"`[^`]+`"
+    ]
+
+    return any(
+        re.search(pattern, decoded, re.IGNORECASE)
+        for pattern in patterns
+    )

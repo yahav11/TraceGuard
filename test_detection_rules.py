@@ -1,5 +1,9 @@
 import unittest
-from detection_rules import detect_sql_injection, detect_xss
+from detection_rules import (
+    detect_sql_injection,
+    detect_xss,
+    detect_command_injection
+)
 
 
 class TestSQLInjection(unittest.TestCase):
@@ -111,3 +115,55 @@ class TestCombinedDetection(unittest.TestCase):
 
         self.assertTrue(detect_sql_injection(decoded))
         self.assertTrue(detect_xss(decoded))
+
+class TestCommandInjection(unittest.TestCase):
+
+    def test_normal_ip(self):
+        self.assertFalse(
+            detect_command_injection("127.0.0.1")
+        )
+
+    def test_empty_input(self):
+        self.assertFalse(
+            detect_command_injection("")
+        )
+
+    def test_normal_text(self):
+        self.assertFalse(
+            detect_command_injection("Hello World")
+        )
+
+    def test_semicolon(self):
+        self.assertTrue(
+            detect_command_injection("; whoami")
+        )
+
+    def test_and_operator(self):
+        self.assertTrue(
+            detect_command_injection("&& id")
+        )
+
+    def test_or_operator(self):
+        self.assertTrue(
+            detect_command_injection("|| pwd")
+        )
+
+    def test_command_substitution(self):
+        self.assertTrue(
+            detect_command_injection("$(id)")
+        )
+
+    def test_backticks(self):
+        self.assertTrue(
+            detect_command_injection("`id`")
+        )
+
+    def test_case_insensitive(self):
+        self.assertTrue(
+            detect_command_injection("; WHOAMI")
+        )
+
+    def test_semicolon_only(self):
+        self.assertFalse(
+            detect_command_injection(";")
+        )

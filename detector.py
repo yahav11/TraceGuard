@@ -1,4 +1,5 @@
 import time
+from datetime import datetime
 from parser import (
     parse_log,
     parse_json_log,
@@ -7,8 +8,10 @@ from parser import (
 from detection_rules import (
     detect_path_traversal,
     detect_sql_injection,
-    detect_xss
+    detect_xss,
+    detect_command_injection
 )
+from brute_force_detector import BruteForceDetector
 
 test_mode = True
 
@@ -25,6 +28,7 @@ def save_alert(line):
 
 # Monitoring
 def monitor_logs(log_path, test_mode):
+    brute_force_detector = BruteForceDetector()
     with open(log_path, "r", encoding="utf-8") as log:
 
         if test_mode:
@@ -44,6 +48,7 @@ def monitor_logs(log_path, test_mode):
                 time.sleep(0.5)
                 continue
 
+            brute_force_result = None
             # JSON log parsing
             if log_path.endswith(".jsonl"):
                 event = parse_json_log(line)
@@ -52,6 +57,20 @@ def monitor_logs(log_path, test_mode):
                     continue
 
                 values = extract_request_values(event)
+                # Brute Force detection
+                if event.get("login_result") == "FAILED":
+                    try:
+                        ip = event["ip"]
+                        timestamp = datetime.fromisoformat(
+                            event["timestamp"]
+                        )
+
+                        brute_force_result = brute_force_detector.process_failed_login(
+                            ip, timestamp
+                        )
+
+                    except (KeyError, ValueError, TypeError):
+                        print("Invalid login event")
 
             # Apache log parsing
             else:
@@ -74,7 +93,35 @@ def monitor_logs(log_path, test_mode):
             if any(detect_xss(v) for v in values):
                 attacks.append("XSS")
 
+            if any(detect_command_injection(v) for v in values):
+                attacks.append("Command Injection")
+
             # Alert handling
+            # Brute Force alert handling
+            brute_force_detected = False
+
+            if brute_force_result is not None:
+                event_type = brute_force_result["event_type"]
+                incident = brute_force_result["incident"]
+
+                if incident is not None:
+                    brute_force_detected = True
+
+                    if event_type == "NEW":
+                        print("ALERT: Possible Brute Force")
+                        print("Severity:", incident["severity"])
+                        save_alert(line)
+
+                    elif event_type == "ESCALATED":
+                        print("ALERT: Brute Force severity increased")
+                        print("Severity:", incident["severity"])
+                        save_alert(line)
+
+                    elif event_type == "UPDATED":
+                        print("Brute Force incident updated")
+                        print("Total attempts:", incident["total_attempts"])
+
+            # Signature-based alert handling
             if attacks:
                 for attack in attacks:
                     print("ALERT: Possible", attack)
@@ -82,8 +129,11 @@ def monitor_logs(log_path, test_mode):
                 print(line)
                 save_alert(line)
 
-            else:
-                print("Normal request:", line)
+            elif not brute_force_detected:
+                if brute_force_result is not None:
+                    print("Failed login: Below threshold")
+                else:
+                    print("Normal request:", line)
 
 
 if __name__ == "__main__":
