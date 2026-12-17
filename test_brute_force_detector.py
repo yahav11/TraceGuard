@@ -119,3 +119,80 @@ class TestBruteForceDetector(unittest.TestCase):
         result = self.simulate_attempts(20)
         self.assertEqual(result["event_type"], "ESCALATED")
         self.assertEqual(result["incident"]["severity"], "MEDIUM")
+
+    def test_restore_watchlist(self):
+        entries = [
+            {
+                "source_ip": "192.168.56.1",
+                "first_seen": "2026-12-17T10:00:00+00:00",
+                "last_seen": "2026-12-17T12:00:00+00:00",
+                "expires_at": "2026-12-18T12:00:00+00:00",
+                "severity": "HIGH"
+            }
+        ]
+
+        new_detector = BruteForceDetector()
+
+        restored_count = new_detector.restore_watchlist(
+            entries
+        )
+
+        self.assertEqual(restored_count, 1)
+
+        self.assertTrue(
+            new_detector.is_watchlisted(
+                "192.168.56.1",
+                datetime.fromisoformat(
+                    "2026-12-18T11:00:00+00:00"
+                )
+            )
+        )
+
+        self.assertEqual(
+            new_detector.watchlist["192.168.56.1"]["severity"],
+            "HIGH"
+        )
+
+        self.assertFalse(
+            new_detector.is_watchlisted(
+                "192.168.56.1",
+                datetime.fromisoformat(
+                    "2026-12-18T12:00:00+00:00"
+                )
+            )
+        )
+
+    def test_restore_active_incidents(self):
+        detector = BruteForceDetector()
+
+        entries = [
+            {
+                "id": 8,
+                "source_ip": "192.168.56.1",
+                "severity": "HIGH",
+                "first_seen": "2026-12-17T10:00:09+00:00",
+                "last_seen": "2026-12-17T10:00:25+00:00",
+                "total_attempts": 50
+            }
+        ]
+
+        incident_ids = detector.restore_active_incidents(entries)
+
+        ip = "192.168.56.1"
+
+        self.assertEqual(incident_ids[ip], 8)
+        self.assertEqual(detector.active_incidents[ip]["severity"], "HIGH")
+        self.assertEqual(detector.active_incidents[ip]["total_attempts"], 50)
+        self.assertEqual(detector.active_incidents[ip]["status"], "ACTIVE")
+        self.assertEqual(detector.active_incidents[ip]["window_attempts"], 0)
+
+        timestamp = datetime.fromisoformat(
+            "2026-12-17T10:00:30+00:00"
+        )
+
+        result = detector.process_failed_login(ip, timestamp)
+
+        self.assertEqual(result["event_type"], "UPDATED")
+        self.assertEqual(result["incident"]["total_attempts"], 51)
+        self.assertEqual(result["incident"]["severity"], "HIGH")
+        self.assertEqual(len(detector.active_incidents), 1)

@@ -1,5 +1,5 @@
 from collections import defaultdict, deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 
 class BruteForceDetector:
@@ -83,7 +83,7 @@ class BruteForceDetector:
         if severity not in ("MEDIUM", "HIGH"):
             return
 
-        if ip not in self.watchlist:
+        if not self.is_watchlisted(ip, timestamp):
             self.watchlist[ip] = {
                 "first_seen": timestamp,
                 "last_seen": timestamp,
@@ -175,3 +175,51 @@ class BruteForceDetector:
             "was_watchlisted": was_watchlisted,
             "watchlisted": self.is_watchlisted(ip, timestamp)
         }
+
+    def restore_watchlist(self, entries):
+        restored = {}
+
+        for entry in entries:
+            ip = entry["source_ip"]
+
+            restored[ip] = {
+                "first_seen": datetime.fromisoformat(
+                    entry["first_seen"]
+                ),
+                "last_seen": datetime.fromisoformat(
+                    entry["last_seen"]
+                ),
+                "expires_at": datetime.fromisoformat(
+                    entry["expires_at"]
+                ),
+                "severity": entry["severity"]
+            }
+
+        self.watchlist = restored
+
+        return len(self.watchlist)
+
+
+    def restore_active_incidents(self, entries):
+        incident_ids = {}
+
+        for entry in entries:
+            ip = entry["source_ip"]
+
+            self.active_incidents[ip] = {
+                "ip": ip,
+                "first_seen": datetime.fromisoformat(
+                    entry["first_seen"]
+                ),
+                "last_seen": datetime.fromisoformat(
+                    entry["last_seen"]
+                ),
+                "total_attempts": entry["total_attempts"],
+                "window_attempts": 0,
+                "severity": entry["severity"],
+                "status": "ACTIVE"
+            }
+
+            incident_ids[ip] = entry["id"]
+
+        return incident_ids
