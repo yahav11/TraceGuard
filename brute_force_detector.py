@@ -1,3 +1,4 @@
+import logging
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
@@ -14,6 +15,8 @@ class BruteForceDetector:
         self.high_threshold = 50
 
         self.login_attempts = defaultdict(deque)
+        self.latest_attempt = {}
+        self.closed_through = {}
         self.active_incidents = {}
         self.closed_incidents = []
         self.watchlist = {}
@@ -28,9 +31,20 @@ class BruteForceDetector:
     def register_attempt(self, ip, timestamp):
         attempts = self.login_attempts[ip]
 
-        attempts.append(timestamp)
+        reference = max(timestamp, self.latest_attempt.get(ip, timestamp))
+        self.latest_attempt[ip] = reference
+        if not attempts or timestamp >= attempts[-1]:
+            attempts.append(timestamp)
+        else:
+            # Only late arrivals take the linear insertion path; retain duplicates.
+            index = len(attempts)
+            for previous in reversed(attempts):
+                if previous <= timestamp:
+                    break
+                index -= 1
+            attempts.insert(index, timestamp)
 
-        while attempts and timestamp - attempts[0] > self.time_window:
+        while attempts and reference - attempts[0] > self.time_window:
             attempts.popleft()
 
         return len(attempts)
@@ -67,7 +81,7 @@ class BruteForceDetector:
         else:
             incident = self.active_incidents[ip]
 
-            incident["last_seen"] = timestamp
+            incident["last_seen"] = max(incident["last_seen"], timestamp)
             incident["total_attempts"] += 1
             incident["window_attempts"] = count
 
@@ -94,8 +108,8 @@ class BruteForceDetector:
         else:
             entry = self.watchlist[ip]
 
-            entry["last_seen"] = timestamp
-            entry["expires_at"] = timestamp + self.watchlist_duration
+            entry["last_seen"] = max(entry["last_seen"], timestamp)
+            entry["expires_at"] = max(entry["expires_at"], timestamp + self.watchlist_duration)
 
             if (
                     self.severity_levels[severity]
@@ -125,12 +139,35 @@ class BruteForceDetector:
 
                 self.closed_incidents.append(incident)
 
+                self.closed_through[ip] = timestamp
                 del self.active_incidents[ip]
 
     def process_failed_login(self, ip, timestamp):
-        self.close_inactive_incidents(timestamp)
+        reference = self.latest_attempt.get(ip, timestamp)
+        closed_at = self.closed_through.get(ip)
+        if (reference - timestamp > self.time_window
+                or (closed_at is not None and timestamp <= closed_at)):
+            logging.getLogger(__name__).warning(
+                "Excluded failed-login event: outside current window or closed lifecycle")
+            return {
+                "accepted": False,
+                "ip": ip, "window_attempts": len(self.login_attempts.get(ip, ())),
+                "current_severity": "NONE", "incident": None, "event_type": "NONE",
+                "was_watchlisted": self.is_watchlisted(ip, reference),
+                "watchlisted": self.is_watchlisted(ip, reference),
+            }
+        # Lifecycle timestamps use the per-IP reference, never the late timestamp.
+        reference = max(reference, timestamp)
+        was_active = ip in self.active_incidents
+        self.close_inactive_incidents(reference)
+        if was_active and ip not in self.active_incidents:
+            # The triggering record belongs to the NEW lifecycle, not the one
+            # closed just before it in source order. Keep equal-time distinct
+            # subsequent records admissible as well. History still records the
+            # actual observed closure time; this is an exclusion boundary only.
+            self.closed_through[ip] = reference - timedelta(microseconds=1)
 
-        was_watchlisted = self.is_watchlisted(ip, timestamp)
+        was_watchlisted = self.is_watchlisted(ip, reference)
 
         previous_incident = self.active_incidents.get(ip)
 
@@ -145,10 +182,10 @@ class BruteForceDetector:
         severity = self.calculate_severity(count)
 
         incident = self.update_incident(
-            ip, timestamp, count, severity
+            ip, reference, count, severity
         )
 
-        self.update_watchlist(ip, timestamp, severity)
+        self.update_watchlist(ip, reference, severity)
 
         event_type = "NONE"
 
@@ -167,13 +204,14 @@ class BruteForceDetector:
                 event_type = "UPDATED"
 
         return {
+            "accepted": True,
             "ip": ip,
             "window_attempts": count,
             "current_severity": severity,
             "incident": incident,
             "event_type": event_type,
             "was_watchlisted": was_watchlisted,
-            "watchlisted": self.is_watchlisted(ip, timestamp)
+            "watchlisted": self.is_watchlisted(ip, reference)
         }
 
     def restore_watchlist(self, entries):
@@ -220,6 +258,7 @@ class BruteForceDetector:
                 "status": "ACTIVE"
             }
 
+            self.latest_attempt[ip] = self.active_incidents[ip]["last_seen"]
             incident_ids[ip] = entry["id"]
 
         return incident_ids

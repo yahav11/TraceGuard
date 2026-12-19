@@ -17,3 +17,7 @@ __pycache__/
 *.ova
 *.jsonl
 !test_requests.jsonl
+*.zip
+*.db-wal
+*.db-shm
+*.db-journal

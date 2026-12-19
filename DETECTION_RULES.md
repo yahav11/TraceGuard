@@ -1,95 +1,53 @@
-# TraceGuard - Detection Rules
+# TraceGuard detection rules
 
-## Overview
+TraceGuard is an academic IDS for suspected HTTP attacks and failed logins.
+It does not confirm successful exploitation or automatically block IP addresses.
 
-This module provides signature-based detection of
-suspicious SQL Injection and XSS patterns in decoded
-HTTP request targets.
+Signature detection in detection_rules.py:
 
-The module is designed for defensive log analysis.
+- SQL Injection: selected SQL statement signatures, case-insensitive.
+- XSS: script tags, selected HTML event-handler and JavaScript URI indicators.
+- Command Injection: selected shell operator/command combinations, substitution
+  and backtick indicators.
+- Path Traversal: the existing ../, ..; and backslash traversal indicators.
 
-## Detection Functions
+Brute Force in brute_force_detector.py:
 
-### SQL Injection Detection
+- Same source IP, inclusive 30-second sliding event-time window.
+- Fewer than 5 failures: no new alert; 5-19 LOW, 20-49 MEDIUM, 50+ HIGH.
+- Identical timestamps count separately. Accepted late events insert chronologically
+  within the current window; older events are excluded with a value-free warning.
+- One active incident per IP; cumulative attempts and historical peak severity are
+  distinct from current window attempts. Close after 30 minutes of inactivity.
+- MEDIUM/HIGH qualify for a 24-hour informational watchlist. Closure does not remove
+  watchlist entries. Window and closure references persist across JSONL restarts.
 
-Function: detect_sql_injection(decoded: str) -> bool
+The intended collector writes /var/log/traceguard/requests.jsonl. Structured GET/POST
+values are treated as PHP superglobal application values and are NOT URL-decoded
+again. PHP logger source is not present in this repository: confirm the exact path
+field assignment when reviewing the collector. Local fixtures contain script-like
+paths and already-decoded parameter values. Raw Apache request targets use one
+unquote pass in the legacy parser; Apache mode has no structured authentication
+outcomes and is not the configured live source or the recovery-supported pipeline.
 
-Detection rules:
+Structured events require nonempty string IP/timestamp/path, a valid IP address,
+and a parseable timezone-aware timestamp. Optional get/post must be objects or PHP
+empty arrays ([]); optional login_result must be FAILED or SUCCESS. Optional method
+must be nonempty text. Invalid complete events produce diagnostics without payloads
+and are checkpointed without detection effects. Values not strings remain outside
+the existing signature extraction logic.
 
-- SELECT * FROM
-- INSERT INTO
-- DELETE FROM
+Evidence selects matching fields for each attack category, including paths.
+Sensitive fields are redacted; evidence has field/value/serialized-size limits.
+Alerts contain fixed metadata, not raw requests. Source records remain unchanged;
+collectors must avoid recording credentials at ingestion. See DASHBOARD.md for
+rendering and RECOVERY_STORAGE.md for implemented recovery and migration policy.
 
-### XSS Detection
+Limitations: narrow signatures, potential false positives/negatives, no full SQL,
+HTML or shell parsing, no measured compromise probability, and no response analysis.
+Changing these rules or application decoding assumptions requires separate approval.
+All five categories were previously tested in the isolated DVWA lab; this round's
+verification uses local synthetic tests only and does not access that VM.
 
-Function: detect_xss(decoded: str) -> bool
-
-Detection rules:
-
-- Script tag indicators
-- Onerror attributes in an HTML tag context
-- JavaScript URI indicators
-
-## Input and Output
-
-Input:
-A decoded HTTP request target represented as a string.
-
-Output:
-
-- True: A suspicious pattern was detected.
-- False: No defined pattern was detected.
-
-## Detection Method
-
-Both functions use regular expressions (Regex)
-and case-insensitive matching through lowercase
-conversion.
-
-The functions operate independently and do not
-send network requests, modify files, or execute
-the detected content.
-
-## Unit Testing
-
-The test suite contains 23 test methods:
-
-- 9 SQL Injection tests
-- 10 XSS tests
-- 4 combined detection tests
-
-Run the tests using:
-
-    python -m unittest discover -v
-
-## Limitations
-
-- Limited signature coverage.
-- Possible false positives.
-- Possible false negatives.
-- Dependency on correct input decoding.
-- No full SQL or HTML parsing.
-- No server response analysis.
-- No confirmation of successful attack execution.
-- Request body analysis depends on log collection.
-
-A False result does not guarantee that the
-request is safe.
-
-## Integration
-
-The main detection system should provide decoded
-request targets to both detection functions.
-
-Each function returns an independent Boolean
-result.
-
-Full integration testing with Apache and DVWA
-is still required.
-
-## Future Improvements
-
-- Expand detection coverage.
-- Improve contextual analysis.
-- Evaluate false positive and false negative rates.
-- Validate detection using controlled lab data.
+Run the complete current suite: python -B -m unittest discover -v
+The current finalization adds restart, transaction, and append-only integrity tests.
