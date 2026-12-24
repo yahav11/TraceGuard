@@ -1,8 +1,6 @@
 <div align="center">
 
-# 🛡️ TraceGuard
-
-### Log-Based Web Intrusion Detection System
+<img src="./traceguard-banner.png" alt="TraceGuard — Log-Based Web Intrusion Detection System" width="100%" />
 
 **A Python-based academic intrusion detection system for identifying suspicious web requests, tracking failed login attempts, and exploring security incidents through a local dashboard.**
 
