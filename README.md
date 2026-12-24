@@ -21,6 +21,44 @@
 
 The project was developed around a controlled web-security lab using **DVWA (Damn Vulnerable Web Application)**. It is designed to **detect suspicious patterns**, not to prove an exploit succeeded or to block an attacker.
 
+## Lab environment & deployment context
+
+TraceGuard was developed and demonstrated in a controlled **Ubuntu virtual machine (VM)** running **Apache, PHP and DVWA (Damn Vulnerable Web Application)**. DVWA is an intentionally vulnerable application used as the source of HTTP activity and authentication events; TraceGuard is the separate monitoring system that analyzes those events.
+
+The VM provides a dedicated environment for experimenting with web security without targeting real external services. During live demonstrations, controlled test requests are issued to DVWA, the PHP collector appends structured events to a local JSONL file, and the Python detector processes those events into security incidents.
+
+```mermaid
+flowchart LR
+    U["Lab user / browser"] --> A
+    subgraph VM["Ubuntu VM — controlled security lab"]
+        A["Apache + PHP / DVWA"] --> B["PHP collector"]
+        B --> C["Local JSONL request log"]
+        C --> D["TraceGuard detector"]
+        D --> E[("SQLite database")]
+        E --> F["Local TraceGuard dashboard"]
+    end
+```
+
+| Component | Role in the lab |
+| --- | --- |
+| Ubuntu VM | Hosts the controlled web application and monitoring workflow. |
+| Apache + PHP | Serves DVWA and supports request logging through the collector integration. |
+| DVWA | Provides intentionally vulnerable endpoints for authorized lab demonstrations. |
+| PHP collector | Captures selected request metadata and explicit login outcomes into JSONL. |
+| TraceGuard detector | Reads and validates records, detects suspicious activity, and persists incidents and recovery state. |
+| Dashboard | Presents the stored findings, incident history, evidence and watchlist locally. |
+
+### What can be reproduced outside the VM?
+
+| Workflow | Environment required |
+| --- | --- |
+| Automated unit tests | Python and SQLite; no VM, Apache or DVWA required. |
+| Synthetic log detection and dashboard | Python and the included fixture; no live web application required. |
+| Synthetic Brute Force escalation demo | Python; creates a separate temporary log and database. |
+| End-to-end live DVWA demonstration | A configured lab environment with Apache/PHP, DVWA, collector and readable JSONL source. |
+
+**This repository contains the TraceGuard source and supporting integration files, not a complete VM image or a preconfigured DVWA installation.** Cloning the repository is enough to try the synthetic workflows below, but live monitoring requires the collector and lab application to be configured separately. The documented live source is `/var/log/traceguard/requests.jsonl`.
+
 ## Features
 
 - **Web attack indicators:** SQL Injection, Cross-Site Scripting (XSS), Command Injection and Path Traversal using predefined signatures.
@@ -85,11 +123,15 @@ The PHP collector in `request_logger.php` records request metadata and allowlist
 | Dashboard backend | Python standard-library HTTP server |
 | Dashboard frontend | HTML, CSS, JavaScript |
 | Test framework | `unittest` |
+| Lab operating environment | Ubuntu virtual machine |
+| Web server | Apache |
 | Lab application | DVWA |
 
 The Python detector and dashboard do not require third-party Python packages for the documented local workflow.
 
-## Getting started
+## Getting started (without the VM)
+
+The following steps reproduce the detector and dashboard locally using synthetic data. They do not require the original lab VM.
 
 ### 1. Clone the repository
 
@@ -150,7 +192,9 @@ python3 -B demo_brute_force.py --auto --exit-after-demo
 
 The demo does not send real login requests.
 
-## Live lab mode
+## Live lab mode (configured Ubuntu VM)
+
+Run the following commands inside the configured lab environment. They start TraceGuard, not Apache or DVWA; those services and the collector must already be configured.
 
 The intended live source is:
 
